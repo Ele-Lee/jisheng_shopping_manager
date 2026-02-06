@@ -1,0 +1,136 @@
+// Prisma Schema for Excel 解析落库服务
+// https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// 现有业务表 (来自 db/schema.sql)
+// ============================================================================
+
+model Department {
+  id          Int       @id @default(autoincrement())
+  name        String    @db.VarChar(100)
+  description String?   @db.Text
+  type        String?   @db.VarChar(20)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  users       User[]
+
+  @@map("departments")
+}
+
+model User {
+  id           Int         @id @default(autoincrement())
+  username     String      @unique @db.VarChar(50)
+  departmentId Int?        @map("department_id")
+  points       Int         @default(0)
+  dutyCount    Int         @default(0) @map("duty_count")
+  type         String?     @db.VarChar(20)
+  recipient    String?     @db.VarChar(50)
+  phone        String?     @db.VarChar(20)
+  province     String?     @db.VarChar(50)
+  city         String?     @db.VarChar(50)
+  district     String?     @db.VarChar(50)
+  address      String?     @db.Text
+  shippingNote String?     @map("shipping_note") @db.Text
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @default(now()) @updatedAt @map("updated_at")
+  
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  cartItems    CartItem[]
+
+  @@index([departmentId])
+  @@map("users")
+}
+
+model Product {
+  id                   Int        @id @default(autoincrement())
+  category             String?    @db.Text
+  brand                String?    @db.Text
+  name                 String     @db.Text
+  specification        String?    @db.Text
+  packageQuantity      Int        @default(1) @map("package_quantity")
+  shippingFrom         String?    @map("shipping_from") @db.Text
+  courierName          String?    @map("courier_name") @db.Text
+  shippingRestrictions String?    @map("shipping_restrictions") @db.Text
+  marketPrice          String?    @map("market_price") @db.Text
+  price                Int        @default(100)
+  jdLink               String?    @map("jd_link") @db.Text
+  features             String?    @db.Text
+  productCode          String?    @map("product_code") @db.Text
+  image                String?    @db.Text
+  stock                Int        @default(0)
+  type                 String?    @db.VarChar(20)
+  createdAt            DateTime   @default(now()) @map("created_at")
+  updatedAt            DateTime   @default(now()) @updatedAt @map("updated_at")
+  
+  cartItems            CartItem[]
+
+  @@map("products")
+}
+
+model CartItem {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  productId Int      @map("product_id")
+  quantity  Int      @default(1)
+  type      String?  @db.VarChar(20)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@index([userId])
+  @@index([productId])
+  @@map("cart_items")
+}
+
+// ============================================================================
+// 导入功能新增表
+// ============================================================================
+
+model ImportTask {
+  id              Int            @id @default(autoincrement())
+  fileName        String         @map("file_name") @db.VarChar(255)
+  filePath        String?        @map("file_path") @db.VarChar(500)
+  targetTable     String         @map("target_table") @db.VarChar(50)
+  status          String         @default("pending") @db.VarChar(20) // pending, processing, completed, failed
+  totalRows       Int            @default(0) @map("total_rows")
+  successCount    Int            @default(0) @map("success_count")
+  errorCount      Int            @default(0) @map("error_count")
+  columnMapping   Json?          @map("column_mapping")
+  validationRules Json?          @map("validation_rules")
+  errorSummary    Json?          @map("error_summary")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  startedAt       DateTime?      @map("started_at")
+  completedAt     DateTime?      @map("completed_at")
+  
+  errors          ImportError[]
+
+  @@map("import_tasks")
+}
+
+model ImportError {
+  id           Int        @id @default(autoincrement())
+  taskId       Int        @map("task_id")
+  rowNumber    Int        @map("row_number")
+  columnName   String?    @map("column_name") @db.VarChar(100)
+  errorType    String?    @map("error_type") @db.VarChar(50) // required, type_mismatch, format_invalid, etc.
+  errorMessage String?    @map("error_message") @db.Text
+  rawValue     String?    @map("raw_value") @db.Text
+  createdAt    DateTime   @default(now()) @map("created_at")
+  
+  task         ImportTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@map("import_errors")
+}
